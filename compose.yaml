@@ -1,3 +1,5 @@
+# Local development: three services plus one PostgreSQL container with three databases.
+# On AWS use compose.aws.yaml instead (the database is RDS there).
 services:
   orders-api:
     image: ${ECR_REGISTRY:-local}/pizza-orders-api:latest
@@ -5,19 +7,39 @@ services:
     ports:
       - "80:3000"
     environment:
-      DATABASE_URL: ${DATABASE_URL}
-      NOTIFY_URL: ${NOTIFY_URL}
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/orders_db
+      NOTIFY_URL: http://notification-service:3002/notify
+      MENU_URL: http://menu-service:3001/menu
     depends_on:
       postgres:
         condition: service_healthy
+      menu-service:
+        condition: service_started
       notification-service:
         condition: service_started
+    restart: unless-stopped
+
+  menu-service:
+    image: ${ECR_REGISTRY:-local}/pizza-menu-service:latest
+    build: ./services/menu-service
+    ports:
+      - "3001:3001"
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/menu_db
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
 
   notification-service:
     image: ${ECR_REGISTRY:-local}/pizza-notification-services:latest
     build: ./services/notification-service
     # No ports: reachable only on the internal Compose network
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/notification_db
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
 
   postgres:
@@ -25,11 +47,12 @@ services:
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_DB: orders_db
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d orders_db"]
       interval: 5s
       timeout: 3s
       retries: 10
