@@ -32,17 +32,15 @@ Endpoints and examples are in the [README](../README.md#api-reference).
 - **Deploy:** images are pushed to ECR in the Registry account. Instances in the Runtime account pull them.
 
 ## 5. Architecture
-The planned diagram is below. The as-built diagram goes in the [README](../README.md#architecture) after deployment.
+![Architecture](architecture-diagram.png)
 
-![Planned architecture](architecture-diagram.png)
-
-Where this planned diagram differs from the code and the deployment steps, the steps apply:
+Where the diagram differs from the code and the deployment steps, the steps apply:
 
 | Diagram shows | Implemented or documented |
 |---|---|
 | `orders-service` | `orders-api` |
 | One database user per service | One database user for all three |
-| SNS email notices | Not implemented; SNS is optional for alarms only |
+| SNS email notices | SNS is used by the alarm only, not by `notification-service` |
 | Menu "price check" | Name and availability check; price is not used |
 | Private DB subnets | RDS with public access off; no steps create private subnets |
 
@@ -58,6 +56,7 @@ Where this planned diagram differs from the code and the deployment steps, the s
 | Database | `pizza-db`, PostgreSQL, `db.t3.micro`, single-AZ, not public, TLS |
 | Secret | `pizza/db-password` |
 | Logs | `/pizza/orders-api`, `/pizza/menu-service`, `/pizza/notification-service` |
+| Alarm | `pizza-unhealthy-hosts`, email through SNS topic `pizza-alerts` |
 
 ## 7. Network, IAM and security
 - Security groups are chained: `pizza-alb-sg` (80), `pizza-app-sg` (3000, 3001), `pizza-db-sg` (5432).
@@ -69,10 +68,4 @@ Where this planned diagram differs from the code and the deployment steps, the s
 ALB, Auto Scaling and RDS give a stable entry point, instance replacement and data that outlives instances. There is no NAT gateway and no Multi-AZ database, because of lab limits and cost. See the [README](../README.md#design-trade-offs).
 
 ## 9. Limitations
-- The database is a single point of failure.
-- HTTP only and no authentication.
-- `/health` does not check the database, so a database outage does not mark targets unhealthy.
-- A failed notification is not retried.
-- The RDS certificate is not verified.
-- All services share every instance.
-- The UI suggests "Quattro Formaggi", which is not on the menu, so that order is rejected.
+See [Known limitations](../README.md#known-limitations) in the README.

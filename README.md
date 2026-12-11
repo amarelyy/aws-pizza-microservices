@@ -2,7 +2,7 @@
 
 A small pizza ordering system built as three Node.js 20 microservices. Staff create orders and move them from `pending` to `in_progress` to `done`. Week 14 final project "Working AWS Application", Track B (Docker + ECR), individual, AWS Learner Lab, `us-east-1`.
 
-> Status: tested locally. The AWS deployment described below has not been verified yet. AWS results are marked TODO.
+> Status: deployed and tested on AWS on 11 December 2026. Screenshots of those tests are not stored in this repository.
 
 Features:
 - Create, list, update and delete orders.
@@ -14,13 +14,11 @@ Features:
 
 ## Architecture
 
-![Target architecture](docs/architecture-diagram.png)
+![Architecture](docs/architecture-diagram.png)
 
-*Figure: target architecture. Differences from the implementation are listed in the [design brief](docs/DESIGN_BRIEF.md#5-architecture).*
+*Figure: architecture. Differences from the implementation are listed in the [design brief](docs/DESIGN_BRIEF.md#5-architecture).*
 
-TODO after deployment: save the as-built diagram as `docs/architecture-as-built.png` and show it here.
-
-Fallback diagram (target design, not yet confirmed on AWS):
+The same architecture as a text diagram:
 
 ```mermaid
 flowchart TB
@@ -43,6 +41,8 @@ flowchart TB
         rds[(RDS pizza-db: orders_db, menu_db, notification_db)]
         sm[Secrets Manager: pizza/db-password]
         cw[CloudWatch Logs: /pizza/*]
+        alarm[Alarm: pizza-unhealthy-hosts]
+        sns[SNS: pizza-alerts]
     end
 
     dev -- docker push --> ecr
@@ -57,9 +57,12 @@ flowchart TB
     notify --> rds
     ec2 -- read at boot --> sm
     ec2 -- container logs --> cw
+    alb -. target health .-> alarm
+    alarm --> sns
+    sns -. email .-> dev
 ```
 
-TODO after deployment: ALB DNS name, Availability Zones, subnets and instance count.
+The deployment ran two instances behind `pizza-alb`.
 
 ## Services
 
@@ -393,6 +396,11 @@ Target type **Instances**, protocol HTTP, health check path `/health`. Do not re
 
 To release new images, repeat step 2, then start an instance refresh on `pizza-asg`.
 
+### 11. Create the alarm
+
+1. Create the SNS topic `pizza-alerts`, add an email subscription and confirm it.
+2. Create the CloudWatch alarm `pizza-unhealthy-hosts` on the target group metric `UnHealthyHostCount`, with `pizza-alerts` as the action.
+
 ## Security
 
 - Chained security groups: internet to `pizza-alb-sg` (80), to `pizza-app-sg` (3000, 3001), to `pizza-db-sg` (5432).
@@ -402,25 +410,25 @@ To release new images, repeat step 2, then start an instance refresh on `pizza-a
 - Instances use `LabRole` through `LabInstanceProfile`. No access keys are stored on them. In a normal account, use a least-privilege role.
 - No secrets in Git. `.env` is ignored; `.env.example` holds placeholders only.
 
-Limits: HTTP only, no user authentication, one database user for all services, and the RDS connection is encrypted without certificate verification.
-
 ## Testing
 
-Local results are from a `docker compose` run on 11 December 2026. AWS tests have not been run.
+Both runs were on 11 December 2026. Local results come from `docker compose`. For AWS, "Done" means the test was run; no result is marked PASS because no screenshot is stored here.
 
 | Scenario | Local result | AWS result | AWS evidence |
 |---|---|---|---|
-| CRUD (through the ALB on AWS) | PASS (201, 200, 200, 204) | TODO | TODO |
-| Invalid status change rejected | PASS (400) | TODO | TODO |
-| Pizza on the menu accepted | PASS (201) | TODO | TODO |
-| Pizza not on the menu rejected | PASS (400) | TODO | TODO |
-| `menu-service` down: order still accepted | PASS (201, warning logged) | Not planned | |
-| `notification-service` down: status change still saved | PASS (200, warning logged) | Not planned | |
-| Data persists after container restart and recreate | PASS (orders and notifications kept) | TODO | TODO |
-| Data persists after instance replacement | Not applicable | TODO | TODO |
-| One instance terminated: ASG replaces it, app stays reachable | Not applicable | TODO | TODO |
+| CRUD (through the ALB on AWS) | PASS (201, 200, 200, 204) | Done | No file |
+| Pizza not on the menu rejected | PASS (400) | Done | No file |
+| Pizza on the menu accepted | PASS (201) | Not recorded | |
+| Invalid status change rejected | PASS (400) | Not recorded | |
+| `menu-service` down: order still accepted | PASS (201, warning logged) | Not tested | |
+| `notification-service` down: status change still saved | PASS (200, warning logged) | Not tested | |
+| Data persists after `docker compose restart` | PASS (orders and notifications kept) | Done | No file |
+| Data persists after instance replacement | Not applicable | Not recorded | |
+| One instance terminated: ASG launched a replacement | Not applicable | Done | No file |
+| Alarm email received | Not applicable | Done | No file |
+| Container logs visible in CloudWatch | Not applicable | Done | No file |
 
-Screenshot list: [docs/evidence/README.md](docs/evidence/README.md).
+Evidence list: [docs/evidence/README.md](docs/evidence/README.md).
 
 ## Observability
 
@@ -440,7 +448,7 @@ aws logs tail /pizza/orders-api --follow --region us-east-1
 
 Each container has its own log stream, so two instances give two streams per group.
 
-Optional, not configured: CloudWatch alarms (for example unhealthy targets) with SNS email notification.
+The alarm `pizza-unhealthy-hosts` sends email through the SNS topic `pizza-alerts`.
 
 ## Cleanup
 
@@ -453,7 +461,7 @@ Delete in this order (Runtime account unless noted):
 5. Any leftover EC2 instances and unattached EBS volumes.
 6. RDS `pizza-db`: no final snapshot, do not retain automated backups.
 7. Secret `pizza/db-password`.
-8. Log groups `/pizza/orders-api`, `/pizza/menu-service`, `/pizza/notification-service`.
+8. Log groups `/pizza/orders-api`, `/pizza/menu-service`, `/pizza/notification-service`, alarm `pizza-unhealthy-hosts` and SNS topic `pizza-alerts`.
 9. Security groups, in this order: `pizza-db-sg`, `pizza-app-sg`, `pizza-alb-sg`.
 10. If no longer needed: the three ECR repositories (Registry account).
 
@@ -489,3 +497,23 @@ Documentation: [design brief](docs/DESIGN_BRIEF.md), [deployment plan](docs/DEPL
 | No NAT gateway | Saves cost | Instances sit in public subnets, protected by security groups |
 | No Multi-AZ database | Lab limits and cost | The database is a single point of failure |
 | One RDS instance, three databases | One instance to pay for | Services share capacity and one database user |
+
+## Known limitations
+
+- Traffic is HTTP only; HTTPS is not set up.
+- There is no user authentication.
+- All three services use the same database user, not one per service.
+- The RDS connection is encrypted, but the certificate is not verified.
+- The database is single-AZ and is a single point of failure.
+- All three services run on every instance and scale together.
+- No scaling policy is defined.
+- `/health` does not check the database, so a database outage does not mark targets unhealthy.
+- A failed notification is not retried.
+- `notification-service` stores notifications only; it does not send them through SNS.
+- There is no CloudWatch dashboard.
+- There is no alarm for HTTP 5xx errors.
+- There is no alarm for RDS CPU usage.
+- There is no CI/CD pipeline; images are built and pushed by hand.
+- There is no infrastructure as code; resources are created by hand.
+- The UI suggests "Quattro Formaggi", which is not on the menu, so that order is rejected.
+

@@ -2,7 +2,7 @@
 
 Order of work and checks for the AWS deployment. Commands and settings are in the [README](../README.md#deploy-to-aws).
 
-Status: not yet verified on AWS.
+Status: deployed and tested on 11 December 2026.
 
 ## Prerequisites
 - Two AWS Academy Learner Labs in `us-east-1`: Registry ($40) and Runtime ($100).
@@ -23,8 +23,9 @@ Status: not yet verified on AWS.
 | 7 | Runtime | Create `pizza-orders-tg`, `pizza-menu-tg` | Both exist |
 | 8 | Runtime | Create `pizza-alb` and the `/menu*` rule | Status is Active |
 | 9 | Runtime | Create `pizza-asg` | 2 healthy targets in each target group |
-| 10 | Runtime | Test through the ALB and collect [evidence](evidence/README.md) | Evidence saved, README test table updated |
-| 11 | Both | [Cleanup](../README.md#cleanup) and End Lab | No billable resources remain |
+| 10 | Runtime | Create `pizza-alerts` and `pizza-unhealthy-hosts` | Subscription confirmed, alarm listed |
+| 11 | Runtime | Test through the ALB and collect [evidence](evidence/README.md) | Evidence saved, README test table updated |
+| 12 | Both | [Cleanup](../README.md#cleanup) and End Lab | No billable resources remain |
 
 ## If targets stay unhealthy
 1. Connect to an instance with Session Manager.
