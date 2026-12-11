@@ -16,7 +16,7 @@ Features:
 
 ![Architecture](docs/architecture-diagram.png)
 
-*Figure: architecture. Differences from the implementation are listed in the [design brief](docs/DESIGN_BRIEF.md#5-architecture).*
+*Figure: architecture.*
 
 The same architecture as a text diagram:
 
@@ -31,7 +31,7 @@ flowchart TB
 
     subgraph runtime[Runtime account, us-east-1]
         alb[ALB, HTTP 80, 2 AZs]
-        subgraph asg[Auto Scaling group: min 1, desired 2, max 3]
+        subgraph asg[pizza-asg: min 1, desired 2, max 3, CPU target 60]
             subgraph ec2[Each EC2 t3.small, Docker Compose]
                 orders[orders-api :3000]
                 menu[menu-service :3001]
@@ -266,7 +266,7 @@ All remaining steps use the Runtime account.
 
 1. Create a PostgreSQL instance: identifier `pizza-db`, class `db.t3.micro`, single-AZ.
 2. Master username `postgres`, password `<DB_PASSWORD>` (letters and digits only).
-3. Public access: **No**.
+3. Default VPC and its subnet group. Public access: **No**.
 4. Security group: create a new one named `pizza-db-sg`. Step 5 sets its rule.
 5. Copy the endpoint as `<RDS_ENDPOINT>`.
 
@@ -381,7 +381,8 @@ Target type **Instances**, protocol HTTP, health check path `/health`. Do not re
 2. Select public subnets in the same 2 AZs. Instances need a public IP for outbound access (no NAT gateway).
 3. Attach both `pizza-orders-tg` and `pizza-menu-tg`.
 4. Enable ELB health checks, grace period 300 seconds.
-5. Capacity: minimum 1, desired 2, maximum 3. No scaling policy is defined.
+5. Capacity: minimum 1, desired 2, maximum 3.
+6. Scaling policy: target tracking, average CPU utilization 60.
 
 ### 10. Check the deployment
 
@@ -506,7 +507,6 @@ Documentation: [design brief](docs/DESIGN_BRIEF.md), [deployment plan](docs/DEPL
 - The RDS connection is encrypted, but the certificate is not verified.
 - The database is single-AZ and is a single point of failure.
 - All three services run on every instance and scale together.
-- No scaling policy is defined.
 - `/health` does not check the database, so a database outage does not mark targets unhealthy.
 - A failed notification is not retried.
 - `notification-service` stores notifications only; it does not send them through SNS.

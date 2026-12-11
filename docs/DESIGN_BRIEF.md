@@ -34,16 +34,6 @@ Endpoints and examples are in the [README](../README.md#api-reference).
 ## 5. Architecture
 ![Architecture](architecture-diagram.png)
 
-Where the diagram differs from the code and the deployment steps, the steps apply:
-
-| Diagram shows | Implemented or documented |
-|---|---|
-| `orders-service` | `orders-api` |
-| One database user per service | One database user for all three |
-| SNS email notices | SNS is used by the alarm only, not by `notification-service` |
-| Menu "price check" | Name and availability check; price is not used |
-| Private DB subnets | RDS with public access off; no steps create private subnets |
-
 ## 6. AWS resources
 
 | Resource | Name and settings |
@@ -51,7 +41,7 @@ Where the diagram differs from the code and the deployment steps, the steps appl
 | ECR (Registry account) | `pizza-orders-api`, `pizza-menu-service`, `pizza-notification-services`, tag `latest` |
 | Load balancer | `pizza-alb`, internet-facing, HTTP 80, 2 AZs |
 | Target groups | `pizza-orders-tg` (3000), `pizza-menu-tg` (3001), health check `/health` |
-| Auto Scaling group | `pizza-asg`, `t3.small`, min 1, desired 2, max 3 |
+| Auto Scaling group | `pizza-asg`, `t3.small`, min 1, desired 2, max 3, target tracking on CPU at 60 |
 | Launch template | `pizza-lt`, Amazon Linux 2023, `LabInstanceProfile` |
 | Database | `pizza-db`, PostgreSQL, `db.t3.micro`, single-AZ, not public, TLS |
 | Secret | `pizza/db-password` |
@@ -59,6 +49,7 @@ Where the diagram differs from the code and the deployment steps, the steps appl
 | Alarm | `pizza-unhealthy-hosts`, email through SNS topic `pizza-alerts` |
 
 ## 7. Network, IAM and security
+- Default VPC: instances in public subnets in 2 AZs, RDS not publicly accessible.
 - Security groups are chained: `pizza-alb-sg` (80), `pizza-app-sg` (3000, 3001), `pizza-db-sg` (5432).
 - No SSH. Access is through Session Manager.
 - Instances use `LabRole` through `LabInstanceProfile`.
