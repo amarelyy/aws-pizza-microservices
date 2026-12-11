@@ -1,7 +1,8 @@
 FROM node:20-alpine
 WORKDIR /app
 ENV NODE_ENV=production
-# No dependencies, so there is no npm install step
+COPY package*.json ./
+RUN npm ci --omit=dev
 COPY . .
 USER node
 EXPOSE 3002
