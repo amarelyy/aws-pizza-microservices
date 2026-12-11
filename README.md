@@ -14,11 +14,11 @@ Features:
 
 ## Architecture
 
-TODO: add `docs/architecture-as-built.png` after deployment.
+![Target architecture](docs/architecture-diagram.png)
 
-![As-built architecture](docs/architecture-as-built.png)
+*Figure: target architecture. Differences from the implementation are listed in the [design brief](docs/DESIGN_BRIEF.md#5-architecture).*
 
-*Figure: as-built architecture. TODO: draw from the deployed resources.*
+TODO after deployment: save the as-built diagram as `docs/architecture-as-built.png` and show it here.
 
 Fallback diagram (target design, not yet confirmed on AWS):
 
