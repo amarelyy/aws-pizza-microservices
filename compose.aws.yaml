@@ -1,0 +1,52 @@
+# Runs on each EC2 instance in the Auto Scaling group. The database is RDS, so there is no
+# postgres service. Values come from /opt/pizza/.env, which the launch script writes at boot
+# (the password is read from Secrets Manager and is never stored in Git).
+services:
+  orders-api:
+    image: ${ECR_REGISTRY}/pizza-orders-api:latest
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgres://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:5432/orders_db
+      DB_SSL: "true"
+      NOTIFY_URL: http://notification-service:3002/notify
+      MENU_URL: http://menu-service:3001/menu
+    depends_on:
+      - menu-service
+      - notification-service
+    restart: unless-stopped
+    logging: &cwlogs
+      driver: awslogs
+      options:
+        awslogs-region: us-east-1
+        awslogs-group: /pizza/orders-api
+        awslogs-create-group: "true"
+
+  menu-service:
+    image: ${ECR_REGISTRY}/pizza-menu-service:latest
+    ports:
+      - "3001:3001"
+    environment:
+      DATABASE_URL: postgres://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:5432/menu_db
+      DB_SSL: "true"
+    restart: unless-stopped
+    logging:
+      <<: *cwlogs
+      options:
+        awslogs-region: us-east-1
+        awslogs-group: /pizza/menu-service
+        awslogs-create-group: "true"
+
+  notification-service:
+    image: ${ECR_REGISTRY}/pizza-notification-services:latest
+    # No ports: reachable only from orders-api on the internal Compose network
+    environment:
+      DATABASE_URL: postgres://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:5432/notification_db
+      DB_SSL: "true"
+    restart: unless-stopped
+    logging:
+      <<: *cwlogs
+      options:
+        awslogs-region: us-east-1
+        awslogs-group: /pizza/notification-service
+        awslogs-create-group: "true"
