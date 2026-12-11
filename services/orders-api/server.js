@@ -23,13 +23,15 @@ const STATIC_FILES = Object.fromEntries(
   ]),
 );
 
-const { DATABASE_URL, NOTIFY_URL } = process.env;
+const { DATABASE_URL, NOTIFY_URL, MENU_URL } = process.env;
 if (!DATABASE_URL) {
   console.error('DATABASE_URL is not set');
   process.exit(1);
 }
 
-const pool = new Pool({ connectionString: DATABASE_URL });
+// RDS needs TLS. DB_SSL=true turns it on (encrypted, certificate not verified).
+const ssl = process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : undefined;
+const pool = new Pool({ connectionString: DATABASE_URL, ssl });
 pool.on('error', (err) => console.error('PostgreSQL connection error:', err.message));
 
 class HttpError extends Error {
@@ -117,6 +119,26 @@ async function notify(order, oldStatus) {
   }
 }
 
+// Asks menu-service whether the pizza exists. If menu-service cannot be reached the order is
+// still accepted, the same way a failed notification does not block a status change.
+async function checkMenu(pizzaName) {
+  if (!MENU_URL) return;
+  let response;
+  try {
+    response = await fetch(`${MENU_URL}?name=${encodeURIComponent(pizzaName)}`, { signal: AbortSignal.timeout(2000) });
+  } catch (err) {
+    console.warn(`Warning: menu check for "${pizzaName}" failed: ${err.message}`);
+    return;
+  }
+  if (response.status === 404) throw new HttpError(400, 'pizza_name is not on the menu');
+  if (!response.ok) {
+    console.warn(`Warning: menu check for "${pizzaName}" returned HTTP ${response.status}`);
+    return;
+  }
+  const item = await response.json();
+  if (item.available === false) throw new HttpError(400, 'pizza_name is not available right now');
+}
+
 async function createOrder(req, res) {
   const body = await readJson(req);
   const values = [
@@ -125,6 +147,7 @@ async function createOrder(req, res) {
     requireQuantity(body),
     requireText(body, 'delivery_address'),
   ];
+  await checkMenu(values[1]);
   const { rows } = await pool.query(
     `INSERT INTO orders (customer_name, pizza_name, quantity, delivery_address)
      VALUES ($1, $2, $3, $4) RETURNING *`,
@@ -190,6 +213,11 @@ async function handle(req, res) {
   if (req.method === 'GET' && path === '/health') {
     res.writeHead(200, { 'Content-Type': 'text/plain' });
     return res.end('ok');
+  }
+  if (req.method === 'GET' && path === '/ready') {
+    await pool.query('SELECT 1'); // fails with 500 when the database is unreachable
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    return res.end('ready');
   }
   if (path === '/orders') {
     if (req.method === 'POST') return createOrder(req, res);
