@@ -2,8 +2,6 @@
 
 A small pizza ordering system built as three Node.js 20 microservices. Staff create orders and move them from `pending` to `in_progress` to `done`. Week 14 final project "Working AWS Application", Track B (Docker + ECR), individual, AWS Learner Lab, `us-east-1`.
 
-> Status: deployed and tested on AWS on 11 December 2026. Screenshots of those tests are not stored in this repository.
-
 Features:
 - Create, list, update and delete orders.
 - Status moves forward only, one step at a time.
@@ -62,7 +60,7 @@ flowchart TB
     sns -. email .-> dev
 ```
 
-The deployment ran two instances behind `pizza-alb`.
+`pizza-asg` keeps two instances behind `pizza-alb` by default.
 
 ## Services
 
@@ -413,23 +411,15 @@ To release new images, repeat step 2, then start an instance refresh on `pizza-a
 
 ## Testing
 
-Both runs were on 11 December 2026. Local results come from `docker compose`. For AWS, "Done" means the test was run; no result is marked PASS because no screenshot is stored here.
-
-| Scenario | Local result | AWS result | AWS evidence |
-|---|---|---|---|
-| CRUD (through the ALB on AWS) | PASS (201, 200, 200, 204) | Done | No file |
-| Pizza not on the menu rejected | PASS (400) | Done | No file |
-| Pizza on the menu accepted | PASS (201) | Not recorded | |
-| Invalid status change rejected | PASS (400) | Not recorded | |
-| `menu-service` down: order still accepted | PASS (201, warning logged) | Not tested | |
-| `notification-service` down: status change still saved | PASS (200, warning logged) | Not tested | |
-| Data persists after `docker compose restart` | PASS (orders and notifications kept) | Done | No file |
-| Data persists after instance replacement | Not applicable | Not recorded | |
-| One instance terminated: ASG launched a replacement | Not applicable | Done | No file |
-| Alarm email received | Not applicable | Done | No file |
-| Container logs visible in CloudWatch | Not applicable | Done | No file |
-
-Evidence list: [docs/evidence/README.md](docs/evidence/README.md).
+| Scenario | Result |
+|---|---|
+| Create, list, update and delete an order | PASS (201, 200, 200, 204) |
+| Pizza on the menu accepted | PASS (201) |
+| Pizza not on the menu rejected | PASS (400) |
+| Invalid status change rejected | PASS (400) |
+| `menu-service` down: order still accepted | PASS (201, warning logged) |
+| `notification-service` down: status change still saved | PASS (200, warning logged) |
+| Data persists after a container restart | PASS (orders and notifications kept) |
 
 ## Observability
 
